@@ -1,0 +1,149 @@
+-- Headsize-All Toggle (Cabeza visible y sin problemas de movimiento)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local enabled = false
+local originalSizes = {}
+local currentSize = 9  -- Tamaño por defecto
+
+-- GUI simple
+local gui = Instance.new("ScreenGui", game.Players.LocalPlayer:WaitForChild("PlayerGui"))
+gui.ResetOnSpawn = false
+
+local btn = Instance.new("TextButton", gui)
+btn.Size = UDim2.new(0, 120, 0, 40)
+btn.Position = UDim2.new(0.8, 0, 0.1, 0)
+btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+btn.Text = "MortyHub: OFF"
+btn.Font = Enum.Font.SourceSansBold
+btn.TextScaled = true
+
+-- TextBox para cambiar el tamaño
+local sizeBox = Instance.new("TextBox", gui)
+sizeBox.Size = UDim2.new(0, 120, 0, 30)
+sizeBox.Position = UDim2.new(0.8, 0, 0.1, 45)
+sizeBox.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+sizeBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+sizeBox.Text = tostring(currentSize)
+sizeBox.Font = Enum.Font.SourceSans
+sizeBox.TextScaled = true
+sizeBox.PlaceholderText = "Size"
+sizeBox.ClearTextOnFocus = false
+
+local corner1 = Instance.new("UICorner", btn)
+corner1.CornerRadius = UDim.new(0, 8)
+local corner2 = Instance.new("UICorner", sizeBox)
+corner2.CornerRadius = UDim.new(0, 8)
+
+local function applyHeadsize(player, size)
+    if not player.Character then return end
+    local head = player.Character:FindFirstChild("Head")
+    if head and head:IsA("BasePart") then
+        
+        -- Guardar tamaño original si no está guardado
+        if not originalSizes[player] then
+            originalSizes[player] = head.Size
+        end
+
+        -- SOLUCIÓN: Usar :GetPropertyChangedSignal para mantener el tamaño
+        head.Size = Vector3.new(size, size, size)
+        head.CanCollide = false
+        head.Transparency = 0
+        head.Massless = true  -- IMPORTANTE: Evita problemas de física
+        
+        -- Desactivar el reset automático del tamaño
+        if head:FindFirstChild("OriginalSize") then
+            head.OriginalSize:Destroy()
+        end
+    end
+end
+
+local function resetHeadsize(player)
+    if not player.Character then return end
+    local head = player.Character:FindFirstChild("Head")
+    if head and head:IsA("BasePart") then
+        local orig = originalSizes[player]
+        if orig then
+            head.Size = orig
+        else
+            head.Size = Vector3.new(2, 1, 1)  -- Tamaño por defecto
+        end
+        head.CanCollide = true
+        head.Transparency = 0
+        head.Massless = false
+    end
+end
+
+local function updateAll()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= Players.LocalPlayer then
+            if enabled then
+                applyHeadsize(p, currentSize)
+            end
+        end
+    end
+end
+
+-- Manejar nuevos jugadores
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(function(char)
+        if enabled then
+            wait(0.5)
+            applyHeadsize(p, 9)
+        end
+    end)
+end)
+
+-- Manejar jugadores existentes
+for _, p in pairs(Players:GetPlayers()) do
+    if p ~= Players.LocalPlayer then
+        if p.Character then
+            p.CharacterAdded:Connect(function()
+                if enabled then
+                    wait(0.5)
+                    applyHeadsize(p, 9)
+                end
+            end)
+        end
+    end
+end
+
+-- Actualización continua solo cuando está activado
+RunService.RenderStepped:Connect(function()
+    if enabled then
+        updateAll()
+    end
+end)
+
+-- Toggle button
+btn.MouseButton1Click:Connect(function()
+    enabled = not enabled
+    if enabled then
+        btn.Text = "MortyHub: ON"
+        btn.BackgroundColor3 = Color3.fromRGB(0, 200, 50)
+        updateAll()
+    else
+        btn.Text = "MortyHub: OFF"
+        btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= Players.LocalPlayer then
+                resetHeadsize(p)
+            end
+        end
+    end
+end)
+
+-- TextBox cambio de tamaño instantáneo
+sizeBox.FocusLost:Connect(function(enterPressed)
+    local newSize = tonumber(sizeBox.Text)
+    if newSize and newSize > 0 and newSize <= 1000 then
+        currentSize = newSize
+        if enabled then
+            updateAll()
+        end
+    else
+        sizeBox.Text = tostring(currentSize)
+    end
+end)
